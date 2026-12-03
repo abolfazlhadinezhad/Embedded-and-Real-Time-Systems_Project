@@ -1,7 +1,7 @@
 #include "MainWindow.h"
 
 #include "AppFonts.h"
-#include "Task.h"
+#include "TaskGenerator.h"
 
 #include <QAbstractItemView>
 #include <QFormLayout>
@@ -10,9 +10,16 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QLocale>
 #include <QPushButton>
+#include <QSignalBlocker>
+#include <QStyle>
 #include <QTableWidget>
 #include <QVBoxLayout>
+
+#include <limits>
+#include <new>
+#include <utility>
 
 namespace phase1 {
 namespace {
@@ -82,6 +89,35 @@ QVBoxLayout* makeCard(QVBoxLayout* parent, const QString& title, const QFont& fo
     return layout;
 }
 
+QString configErrorText(ConfigError error)
+{
+    switch (error) {
+    case ConfigError::TaskCount:
+        return QStringLiteral("تعداد تسک‌ها باید عددی صحیح و حداقل ۱۰ باشد.");
+    case ConfigError::Target:
+        return QStringLiteral("بهره‌وری هدف باید عددی بزرگ‌تر از صفر و حداکثر ۱ باشد.");
+    case ConfigError::Periods:
+        return QStringLiteral("دوره‌ها باید اعداد صحیح مثبت باشند و کمینه نباید از بیشینه بزرگ‌تر باشد.");
+    case ConfigError::Attempts:
+        return QStringLiteral("حداکثر تعداد تلاش باید عددی صحیح و مثبت باشد.");
+    case ConfigError::Unreachable:
+        return QStringLiteral("حتی با کوچک‌ترین زمان اجرا و بیشترین دوره، بهره‌وری از محدودهٔ مجاز بالاتر است.");
+    case ConfigError::None:
+        return {};
+    }
+    return {};
+}
+
+QString formatCount(std::optional<std::uint64_t> count)
+{
+    return count ? QString::number(static_cast<qulonglong>(*count)) : QStringLiteral("سرریز");
+}
+
+QString formatUtilization(double value)
+{
+    return QString::number(value, 'f', 6);
+}
+
 } // namespace
 
 MainWindow::MainWindow(const AppFonts& fonts)
@@ -123,7 +159,7 @@ MainWindow::MainWindow(const AppFonts& fonts)
     form->setVerticalSpacing(4);
     form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
     const Config configDefaults;
-    const std::array<QString, 6> defaults{{
+    const std::array<QString, InputCount> defaults{{
         QString::number(configDefaults.taskCount), QString::number(configDefaults.target, 'f', 2),
         QString::number(configDefaults.minPeriod), QString::number(configDefaults.maxPeriod),
         QString::number(configDefaults.seed), QString::number(configDefaults.maxAttempts)
@@ -134,7 +170,7 @@ MainWindow::MainWindow(const AppFonts& fonts)
         field->setLayoutDirection(Qt::LeftToRight);
         field->setAlignment(Qt::AlignRight);
         field->setMinimumWidth(85);
-        field->setInputMethodHints(i == 1 ? Qt::ImhFormattedNumbersOnly : Qt::ImhDigitsOnly);
+        field->setInputMethodHints(i == Target ? Qt::ImhFormattedNumbersOnly : Qt::ImhDigitsOnly);
         field->setAccessibleName(inputFields[i].label);
         inputs_[i] = field;
         form->addRow(inputFields[i].label, field);
@@ -146,7 +182,6 @@ MainWindow::MainWindow(const AppFonts& fonts)
     generate_ = new QPushButton(QStringLiteral("تولید تسک‌ها"));
     generate_->setObjectName(QStringLiteral("generate"));
     generate_->setFont(fonts.bold);
-    generate_->setEnabled(false);
     save_ = new QPushButton(QStringLiteral("ذخیره CSV"));
     save_->setObjectName(QStringLiteral("saveCsv"));
     save_->setEnabled(false);
@@ -196,10 +231,156 @@ MainWindow::MainWindow(const AppFonts& fonts)
     table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     tasks->addWidget(table_, 1);
 
-    status_ = new QLabel(QStringLiteral("پارامترها را وارد کنید."));
+    status_ = new QLabel(QStringLiteral("پارامترها را وارد کنید و «تولید تسک‌ها» را بزنید."));
     status_->setObjectName(QStringLiteral("status"));
     status_->setWordWrap(true);
     main->addWidget(status_);
+
+    connect(generate_, &QPushButton::clicked, this, &MainWindow::generateTasks);
+    connect(table_, &QTableWidget::itemSelectionChanged, this, &MainWindow::showSelectedJobs);
+}
+
+std::optional<Config> MainWindow::readConfig(QString& error) const
+{
+    const QLocale persian(QLocale::Persian, QLocale::Iran);
+    const auto integer = [this, &persian](Input field, int& value) {
+        const QString text = inputs_[field]->text().trimmed();
+        bool ok = false;
+        value = text.toInt(&ok);
+        if (!ok) {
+            value = persian.toInt(text, &ok);
+        }
+        return ok;
+    };
+
+    Config config;
+    if (!integer(TaskCount, config.taskCount)) {
+        error = configErrorText(ConfigError::TaskCount);
+        return std::nullopt;
+    }
+
+    bool ok = false;
+    const QString target = inputs_[Target]->text().trimmed();
+    config.target = target.toDouble(&ok);
+    if (!ok) {
+        config.target = persian.toDouble(target, &ok);
+    }
+    if (!ok) {
+        error = configErrorText(ConfigError::Target);
+        return std::nullopt;
+    }
+
+    if (!integer(MinPeriod, config.minPeriod) || !integer(MaxPeriod, config.maxPeriod)) {
+        error = configErrorText(ConfigError::Periods);
+        return std::nullopt;
+    }
+
+    const QString seedText = inputs_[Seed]->text().trimmed();
+    auto seed = seedText.toULongLong(&ok);
+    if (!ok) {
+        seed = persian.toULongLong(seedText, &ok);
+    }
+    if (!ok || seed > std::numeric_limits<std::uint32_t>::max()) {
+        error = QStringLiteral("بذر تصادفی باید عددی صحیح بین ۰ و ۴۲۹۴۹۶۷۲۹۵ باشد.");
+        return std::nullopt;
+    }
+    config.seed = static_cast<std::uint32_t>(seed);
+
+    if (!integer(MaxAttempts, config.maxAttempts)) {
+        error = configErrorText(ConfigError::Attempts);
+        return std::nullopt;
+    }
+
+    error = configErrorText(validateConfig(config));
+    if (!error.isEmpty()) {
+        return std::nullopt;
+    }
+    return config;
+}
+
+void MainWindow::generateTasks()
+{
+    QString error;
+    const auto config = readConfig(error);
+    if (!config) {
+        showStatus(error, true);
+        return;
+    }
+
+    GenerationResult result;
+    try {
+        result = phase1::generateTasks(*config);
+    } catch (const std::bad_alloc&) {
+        showStatus(QStringLiteral("حافظهٔ کافی برای تعداد تسک‌های واردشده وجود ندارد."), true);
+        return;
+    }
+
+    if (result.tasks.empty()) {
+        showStatus(QStringLiteral(
+            "در %1 تلاش، مجموعه‌ای در فاصلهٔ ۰٫۰۲ از بهره‌وری هدف پیدا نشد. "
+            "بازهٔ دوره یا بهره‌وری هدف را بررسی کنید.").arg(result.attempts), true);
+        return;
+    }
+
+    showTaskSet(*config, std::move(result.tasks), result.attempts);
+    showStatus(QStringLiteral("%1 تسک دوره‌ای تولید شد.").arg(config->taskCount));
+}
+
+void MainWindow::showTaskSet(const Config& config, std::vector<Task> tasks, int attempts)
+{
+    metrics_ = calculateMetrics(tasks, config.target);
+    displayedConfig_ = config;
+    displayedTasks_ = std::move(tasks);
+    displayedAttempts_ = attempts;
+
+    {
+        const QSignalBlocker blockSelection(table_);
+        table_->clearContents();
+        table_->setRowCount(static_cast<int>(displayedTasks_.size()));
+        for (int row = 0; row < table_->rowCount(); ++row) {
+            const auto& task = displayedTasks_[static_cast<std::size_t>(row)];
+            const std::array<QString, 5> values{{
+                QString::number(task.id), QString::number(task.execution), QString::number(task.period),
+                QString::number(task.deadline), formatUtilization(task.utilization())
+            }};
+            for (int column = 0; column < table_->columnCount(); ++column) {
+                auto* item = new QTableWidgetItem(values[static_cast<std::size_t>(column)]);
+                item->setTextAlignment(Qt::AlignCenter);
+                table_->setItem(row, column, item);
+            }
+        }
+        table_->selectRow(0);
+    }
+
+    results_[TargetValue]->setText(formatUtilization(config.target));
+    results_[ActualValue]->setText(formatUtilization(metrics_.utilization));
+    results_[DifferenceValue]->setText(formatUtilization(metrics_.difference));
+    results_[HyperperiodValue]->setText(formatCount(metrics_.hyperperiod));
+    results_[TotalJobsValue]->setText(formatCount(metrics_.totalJobs));
+    results_[AttemptsValue]->setText(QString::number(attempts));
+    showSelectedJobs();
+}
+
+void MainWindow::showSelectedJobs()
+{
+    const auto selection = table_->selectionModel()->selectedRows();
+    if (selection.isEmpty()) {
+        results_[SelectedJobsValue]->setText(QStringLiteral("—"));
+        return;
+    }
+
+    const auto row = static_cast<std::size_t>(selection.first().row());
+    const auto jobs = row < metrics_.jobs.size()
+        ? std::optional<std::uint64_t>{metrics_.jobs[row]} : std::nullopt;
+    results_[SelectedJobsValue]->setText(formatCount(jobs));
+}
+
+void MainWindow::showStatus(const QString& message, bool error)
+{
+    status_->setProperty("error", error);
+    status_->setText(message);
+    status_->style()->unpolish(status_);
+    status_->style()->polish(status_);
 }
 
 } // namespace phase1
