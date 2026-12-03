@@ -8,5 +8,21 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets)
 
-qt_add_executable(PeriodicTaskGenerator WIN32 src/main.cpp)
+if(MSVC)
+    add_compile_options(/utf-8)
+endif()
+
+set(phase1_font_files
+    font/IRANSansX-Regular.ttf
+    font/IRANSansX-Medium.ttf
+    font/IRANSansX-Bold.ttf
+)
+
+qt_add_executable(PeriodicTaskGenerator WIN32 src/main.cpp src/AppFonts.cpp)
 target_link_libraries(PeriodicTaskGenerator PRIVATE Qt6::Widgets)
+
+qt_add_resources(PeriodicTaskGenerator "phase1_fonts"
+    PREFIX "/fonts"
+    BASE "${CMAKE_CURRENT_SOURCE_DIR}/font"
+    FILES ${phase1_font_files}
+)
