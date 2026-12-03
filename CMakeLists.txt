@@ -18,7 +18,9 @@ set(phase1_font_files
     font/IRANSansX-Bold.ttf
 )
 
-qt_add_executable(PeriodicTaskGenerator WIN32 src/main.cpp src/AppFonts.cpp src/MainWindow.cpp)
+set(phase1_window_sources src/AppFonts.cpp src/MainWindow.cpp src/CsvManager.cpp)
+
+qt_add_executable(PeriodicTaskGenerator WIN32 src/main.cpp ${phase1_window_sources})
 
 add_library(phase1_core STATIC src/Task.cpp src/TaskGenerator.cpp src/TaskMetrics.cpp)
 target_include_directories(phase1_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
@@ -35,4 +37,19 @@ if(BUILD_TESTING)
     add_executable(phase1_core_tests tests/TaskCoreTests.cpp)
     target_link_libraries(phase1_core_tests PRIVATE phase1_core)
     add_test(NAME phase1_core COMMAND phase1_core_tests)
+
+    add_executable(phase1_csv_tests tests/CsvTests.cpp src/CsvManager.cpp)
+    target_link_libraries(phase1_csv_tests PRIVATE phase1_core Qt6::Core)
+    add_test(NAME phase1_csv COMMAND phase1_csv_tests)
+
+    find_package(Qt6 6.5 REQUIRED COMPONENTS Test)
+    add_executable(phase1_gui_tests tests/GuiTests.cpp ${phase1_window_sources})
+    target_link_libraries(phase1_gui_tests PRIVATE phase1_core Qt6::Widgets Qt6::Test)
+    qt_add_resources(phase1_gui_tests "phase1_test_fonts"
+        PREFIX "/fonts"
+        BASE "${CMAKE_CURRENT_SOURCE_DIR}/font"
+        FILES ${phase1_font_files}
+    )
+    add_test(NAME phase1_gui COMMAND phase1_gui_tests)
+    set_tests_properties(phase1_gui PROPERTIES TIMEOUT 20)
 endif()

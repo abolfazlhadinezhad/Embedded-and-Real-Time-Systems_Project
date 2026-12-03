@@ -4,6 +4,7 @@
 #include "TaskGenerator.h"
 
 #include <QAbstractItemView>
+#include <QFileDialog>
 #include <QFormLayout>
 #include <QFrame>
 #include <QHeaderView>
@@ -118,6 +119,23 @@ QString formatUtilization(double value)
     return QString::number(value, 'f', 6);
 }
 
+QString chooseCsvFile(QWidget* parent, bool saving)
+{
+    QFileDialog dialog(parent);
+    dialog.setOption(QFileDialog::DontUseNativeDialog);
+    dialog.setWindowTitle(saving ? QStringLiteral("Save CSV") : QStringLiteral("Load CSV"));
+    dialog.setAcceptMode(saving ? QFileDialog::AcceptSave : QFileDialog::AcceptOpen);
+    dialog.setFileMode(saving ? QFileDialog::AnyFile : QFileDialog::ExistingFile);
+    dialog.setNameFilter(QStringLiteral("فایل CSV (*.csv)"));
+    dialog.setDefaultSuffix(QStringLiteral("csv"));
+    dialog.setLabelText(QFileDialog::LookIn, QStringLiteral("پوشه"));
+    dialog.setLabelText(QFileDialog::FileName, QStringLiteral("نام فایل"));
+    dialog.setLabelText(QFileDialog::FileType, QStringLiteral("نوع فایل"));
+    dialog.setLabelText(QFileDialog::Accept, saving ? QStringLiteral("ذخیره") : QStringLiteral("باز کردن"));
+    dialog.setLabelText(QFileDialog::Reject, QStringLiteral("لغو"));
+    return dialog.exec() == QDialog::Accepted ? dialog.selectedFiles().value(0) : QString{};
+}
+
 } // namespace
 
 MainWindow::MainWindow(const AppFonts& fonts)
@@ -187,7 +205,6 @@ MainWindow::MainWindow(const AppFonts& fonts)
     save_->setEnabled(false);
     load_ = new QPushButton(QStringLiteral("بارگذاری CSV"));
     load_->setObjectName(QStringLiteral("loadCsv"));
-    load_->setEnabled(false);
     actions->addWidget(generate_);
     actions->addWidget(save_);
     actions->addWidget(load_);
@@ -237,6 +254,8 @@ MainWindow::MainWindow(const AppFonts& fonts)
     main->addWidget(status_);
 
     connect(generate_, &QPushButton::clicked, this, &MainWindow::generateTasks);
+    connect(save_, &QPushButton::clicked, this, &MainWindow::saveTaskSet);
+    connect(load_, &QPushButton::clicked, this, &MainWindow::loadTaskSet);
     connect(table_, &QTableWidget::itemSelectionChanged, this, &MainWindow::showSelectedJobs);
 }
 
@@ -322,23 +341,62 @@ void MainWindow::generateTasks()
         return;
     }
 
-    showTaskSet(*config, std::move(result.tasks), result.attempts);
+    showTaskSet({*config, std::move(result.tasks), result.attempts});
     showStatus(QStringLiteral("%1 تسک دوره‌ای تولید شد.").arg(config->taskCount));
 }
 
-void MainWindow::showTaskSet(const Config& config, std::vector<Task> tasks, int attempts)
+void MainWindow::saveTaskSet()
 {
-    metrics_ = calculateMetrics(tasks, config.target);
-    displayedConfig_ = config;
-    displayedTasks_ = std::move(tasks);
-    displayedAttempts_ = attempts;
+    const auto path = chooseCsvFile(this, true);
+    if (path.isEmpty()) {
+        return;
+    }
+
+    QString error;
+    if (!saveCsv(path, displayed_, error)) {
+        showStatus(QStringLiteral("ذخیرهٔ CSV انجام نشد. %1").arg(error), true);
+        return;
+    }
+    showStatus(QStringLiteral("مجموعهٔ تسک‌ها در فایل CSV ذخیره شد."));
+}
+
+void MainWindow::loadTaskSet()
+{
+    const auto path = chooseCsvFile(this, false);
+    if (path.isEmpty()) {
+        return;
+    }
+
+    CsvData data;
+    QString error;
+    if (!loadCsv(path, data, error)) {
+        showStatus(QStringLiteral("بارگذاری CSV انجام نشد. %1").arg(error), true);
+        return;
+    }
+
+    const Config config = data.config;
+    inputs_[TaskCount]->setText(QString::number(config.taskCount));
+    inputs_[Target]->setText(QLocale::c().toString(config.target, 'g', QLocale::FloatingPointShortest));
+    inputs_[MinPeriod]->setText(QString::number(config.minPeriod));
+    inputs_[MaxPeriod]->setText(QString::number(config.maxPeriod));
+    inputs_[Seed]->setText(QString::number(config.seed));
+    inputs_[MaxAttempts]->setText(QString::number(config.maxAttempts));
+    showTaskSet(std::move(data));
+    showStatus(QStringLiteral("%1 تسک دوره‌ای از فایل CSV بارگذاری شد.").arg(config.taskCount));
+}
+
+void MainWindow::showTaskSet(CsvData data)
+{
+    metrics_ = calculateMetrics(data.tasks, data.config.target);
+    displayed_ = std::move(data);
+    save_->setEnabled(true);
 
     {
         const QSignalBlocker blockSelection(table_);
         table_->clearContents();
-        table_->setRowCount(static_cast<int>(displayedTasks_.size()));
+        table_->setRowCount(static_cast<int>(displayed_.tasks.size()));
         for (int row = 0; row < table_->rowCount(); ++row) {
-            const auto& task = displayedTasks_[static_cast<std::size_t>(row)];
+            const auto& task = displayed_.tasks[static_cast<std::size_t>(row)];
             const std::array<QString, 5> values{{
                 QString::number(task.id), QString::number(task.execution), QString::number(task.period),
                 QString::number(task.deadline), formatUtilization(task.utilization())
@@ -352,12 +410,12 @@ void MainWindow::showTaskSet(const Config& config, std::vector<Task> tasks, int 
         table_->selectRow(0);
     }
 
-    results_[TargetValue]->setText(formatUtilization(config.target));
+    results_[TargetValue]->setText(formatUtilization(displayed_.config.target));
     results_[ActualValue]->setText(formatUtilization(metrics_.utilization));
     results_[DifferenceValue]->setText(formatUtilization(metrics_.difference));
     results_[HyperperiodValue]->setText(formatCount(metrics_.hyperperiod));
     results_[TotalJobsValue]->setText(formatCount(metrics_.totalJobs));
-    results_[AttemptsValue]->setText(QString::number(attempts));
+    results_[AttemptsValue]->setText(QString::number(displayed_.attempts));
     showSelectedJobs();
 }
 

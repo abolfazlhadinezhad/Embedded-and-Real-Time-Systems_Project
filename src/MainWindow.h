@@ -1,5 +1,6 @@
 #pragma once
 
+#include "CsvManager.h"
 #include "TaskMetrics.h"
 
 #include <QMainWindow>
@@ -26,7 +27,9 @@ private:
 
     std::optional<Config> readConfig(QString& error) const;
     void generateTasks();
-    void showTaskSet(const Config& config, std::vector<Task> tasks, int attempts);
+    void saveTaskSet();
+    void loadTaskSet();
+    void showTaskSet(CsvData data);
     void showSelectedJobs();
     void showStatus(const QString& message, bool error = false);
 
@@ -37,9 +40,7 @@ private:
     QPushButton* load_{};
     QTableWidget* table_{};
     QLabel* status_{};
-    Config displayedConfig_;
-    std::vector<Task> displayedTasks_;
-    int displayedAttempts_ = 0;
+    CsvData displayed_;
     Metrics metrics_;
 };
 
