@@ -1,8 +1,7 @@
 #include "AppFonts.h"
+#include "MainWindow.h"
 
 #include <QApplication>
-#include <QLabel>
-#include <QMainWindow>
 #include <QMessageBox>
 
 int main(int argc, char* argv[])
@@ -17,13 +16,7 @@ int main(int argc, char* argv[])
         return 1;
     }
 
-    QMainWindow window;
-    window.setWindowTitle(QStringLiteral("تولید مجموعه تسک‌های دوره‌ای"));
-    auto* label = new QLabel(QStringLiteral("تولید مجموعه تسک‌های دوره‌ای"));
-    label->setFont(fonts->bold);
-    label->setAlignment(Qt::AlignCenter);
-    window.setCentralWidget(label);
-    window.resize(980, 680);
+    phase1::MainWindow window(*fonts);
     window.show();
 
     return app.exec();
