@@ -19,7 +19,10 @@ set(phase1_font_files
 )
 
 qt_add_executable(PeriodicTaskGenerator WIN32 src/main.cpp src/AppFonts.cpp)
-target_link_libraries(PeriodicTaskGenerator PRIVATE Qt6::Widgets)
+
+add_library(phase1_core STATIC src/Task.cpp)
+target_include_directories(phase1_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_link_libraries(PeriodicTaskGenerator PRIVATE phase1_core Qt6::Widgets)
 
 qt_add_resources(PeriodicTaskGenerator "phase1_fonts"
     PREFIX "/fonts"
