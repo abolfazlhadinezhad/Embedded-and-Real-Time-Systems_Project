@@ -99,7 +99,9 @@ void sendFilePath(QPushButton& button, QFileDialog::AcceptMode acceptMode, const
 {
     bool dialogHandled = false;
     bool expectedDialog = false;
+    bool dialogUsesPersianLayout = false;
     bool timedOut = false;
+    const auto outlines = QRawFont::fromFont(QApplication::font()).fontTable("glyf");
     QTimer driver;
     driver.setInterval(10);
     QObject::connect(&driver, &QTimer::timeout, &button, [&] {
@@ -109,6 +111,8 @@ void sendFilePath(QPushButton& button, QFileDialog::AcceptMode acceptMode, const
         }
         driver.stop();
         expectedDialog = dialog->acceptMode() == acceptMode && dialog->testOption(QFileDialog::DontUseNativeDialog);
+        dialogUsesPersianLayout = dialog->layoutDirection() == Qt::RightToLeft
+            && QRawFont::fromFont(dialog->font()).fontTable("glyf") == outlines;
         dialog->selectFile(path);
         dialogHandled = QMetaObject::invokeMethod(dialog, "accept", Qt::DirectConnection);
     });
@@ -127,6 +131,7 @@ void sendFilePath(QPushButton& button, QFileDialog::AcceptMode acceptMode, const
     watchdog.start(5000);
     click(button);
     check(dialogHandled && expectedDialog && !timedOut, "Expected file dialog must accept the requested path");
+    check(dialogUsesPersianLayout, "File dialog must use RTL layout and the supplied application font");
 }
 
 void testWorkflow(phase1::MainWindow& window)
