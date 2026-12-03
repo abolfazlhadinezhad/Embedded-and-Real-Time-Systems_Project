@@ -32,6 +32,28 @@ qt_add_resources(PeriodicTaskGenerator "phase1_fonts"
     FILES ${phase1_font_files}
 )
 
+if(WIN32)
+    install(TARGETS PeriodicTaskGenerator
+        RUNTIME_DEPENDENCY_SET phase1_runtime
+        RUNTIME DESTINATION bin
+    )
+    install(IMPORTED_RUNTIME_ARTIFACTS Qt6::QWindowsIntegrationPlugin
+        RUNTIME_DEPENDENCY_SET phase1_runtime
+        RUNTIME DESTINATION bin/platforms
+        LIBRARY DESTINATION bin/platforms
+    )
+    get_filename_component(compiler_bin "${CMAKE_CXX_COMPILER}" DIRECTORY)
+    install(RUNTIME_DEPENDENCY_SET phase1_runtime
+        DIRECTORIES "$<TARGET_FILE_DIR:Qt6::Core>" "${compiler_bin}"
+        PRE_EXCLUDE_REGEXES "^(api|ext)-ms-"
+        POST_EXCLUDE_REGEXES "[/\\\\][Ss][Yy][Ss][Tt][Ee][Mm]32[/\\\\]"
+        RUNTIME DESTINATION bin
+    )
+    set(deploy_qt_config "${CMAKE_CURRENT_BINARY_DIR}/deploy/qt.conf")
+    file(WRITE "${deploy_qt_config}" "[Paths]\nPlugins=.\n")
+    install(FILES "${deploy_qt_config}" DESTINATION bin)
+endif()
+
 include(CTest)
 if(BUILD_TESTING)
     add_executable(phase1_core_tests tests/TaskCoreTests.cpp)
