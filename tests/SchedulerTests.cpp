@@ -70,6 +70,19 @@ void testEdfExecution()
     const std::vector<phase1::Task> fixture{{1, 12, 40, 40, 0}, {2, 2, 10, 10, 0}};
     const auto first = phase2::simulateEdf(fixture);
     const auto repeated = phase2::simulateEdf(fixture);
+    std::vector<std::pair<phase2::Tick, phase2::Tick>> taskOneSegments;
+    for (const auto& segment : first.segments) {
+        check(segment.start < segment.end && segment.status == phase2::SegmentStatus::Executing,
+              "Execution segments are positive half-open intervals");
+        if (first.jobs[*segment.job].taskId == 1) {
+            taskOneSegments.emplace_back(segment.start, segment.end);
+        }
+    }
+    check(taskOneSegments == std::vector<std::pair<phase2::Tick, phase2::Tick>>{{2, 10}, {12, 16}},
+          "Required preemption fixture records exact disjoint T1 segments");
+    const auto continuous = phase2::simulateEdf({{1, 8, 10, 10, 0}, {2, 1, 5, 5, 0}});
+    check(continuous.segments[1].start == 1 && continuous.segments[1].end == 9,
+          "Uninterrupted execution stays one segment across a later-deadline release");
     check(first.hyperperiod == 40 && first.jobs.size() == 5
           && std::abs(phase1::calculateMetrics(fixture, 0).utilization - 0.5) < 1e-12,
           "User preemption unit fixture has H=40 and U=0.5");

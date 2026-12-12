@@ -34,6 +34,12 @@ Schedule simulateEdf(const std::vector<phase1::Task>& tasks)
         auto& job = jobs[selected];
         // Subtract first to avoid overflowing now + remaining near the tick limit.
         const Tick elapsed = std::min({job.remaining, release - now, result.hyperperiod - now});
+        if (!result.segments.empty() && result.segments.back().job == selected
+            && result.segments.back().end == now) {
+            result.segments.back().end = now + elapsed;
+        } else {
+            result.segments.push_back({now, now + elapsed, selected, SegmentStatus::Executing});
+        }
         now += elapsed;
         job.remaining -= elapsed;
         if (job.completed()) {
