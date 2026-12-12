@@ -51,6 +51,16 @@ Results show total utilization, absolute difference from target, `H = LCM(Ti)`, 
 
 ## CSV format
 
+Phase 2 simulation preflight reuses the overflow-checked 64-bit LCM and exact
+job counts before allocating any jobs. Full simulation is limited to 20,000
+jobs and a conservative 128 MiB memory estimate (1 MiB base plus 4 KiB per job
+for jobs, event queues, segments, and GUI tables). This is a planning estimate,
+not a measurement of process memory; allocation failures must also be handled.
+The limit bounds event and table counts rather than ticks, so long periods
+with few jobs remain supported. Overflow or excess resources prevent simulation;
+the application never truncates a schedule or changes task parameters.
+
+
 Save CSV exports the task set currently displayed and its original configuration. Load CSV restores the saved settings and recalculates the utilization and job counts. Invalid input or a failed import preserves the previous result.
 
 The file is UTF-8 with one header row and one comma-separated numeric row per task. The settings and generation attempt count repeat on each row.

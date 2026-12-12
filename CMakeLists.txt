@@ -24,6 +24,8 @@ qt_add_executable(PeriodicTaskGenerator WIN32 src/main.cpp ${phase1_window_sourc
 
 add_library(phase1_core STATIC src/Task.cpp src/TaskGenerator.cpp src/TaskMetrics.cpp)
 target_include_directories(phase1_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+add_library(phase2_core STATIC src/JobGenerator.cpp)
+target_link_libraries(phase2_core PUBLIC phase1_core)
 target_link_libraries(PeriodicTaskGenerator PRIVATE phase1_core Qt6::Widgets)
 
 qt_add_resources(PeriodicTaskGenerator "phase1_fonts"
@@ -56,6 +58,10 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(phase2_scheduler_tests tests/SchedulerTests.cpp)
+    target_link_libraries(phase2_scheduler_tests PRIVATE phase2_core)
+    add_test(NAME phase2_scheduler COMMAND phase2_scheduler_tests)
+
     add_executable(phase1_core_tests tests/TaskCoreTests.cpp)
     target_link_libraries(phase1_core_tests PRIVATE phase1_core)
     add_test(NAME phase1_core COMMAND phase1_core_tests)
