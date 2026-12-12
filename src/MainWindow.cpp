@@ -1,6 +1,7 @@
 #include "MainWindow.h"
 
 #include "AppFonts.h"
+#include "GanttChart.h"
 #include "TaskGenerator.h"
 
 #include <QAbstractItemView>
@@ -15,6 +16,8 @@
 #include <QLocale>
 #include <QPushButton>
 #include <QSignalBlocker>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QStyle>
 #include <QTableWidget>
 #include <QTableWidgetItem>
@@ -196,12 +199,12 @@ MainWindow::MainWindow(const AppFonts& fonts)
     heading->setFont(titleFont);
     main->addWidget(heading);
 
-    auto* pages = new QTabWidget;
-    pages->setObjectName(QStringLiteral("phaseTabs"));
-    main->addWidget(pages, 1);
+    phaseTabs_ = new QTabWidget;
+    phaseTabs_->setObjectName(QStringLiteral("phaseTabs"));
+    main->addWidget(phaseTabs_, 1);
 
     auto* taskPage = new QWidget;
-    pages->addTab(taskPage, QStringLiteral("تولید و مجموعهٔ تسک‌ها"));
+    phaseTabs_->addTab(taskPage, QStringLiteral("تولید و مجموعهٔ تسک‌ها"));
     auto* columns = new QHBoxLayout(taskPage);
     columns->setSpacing(12);
 
@@ -290,7 +293,7 @@ MainWindow::MainWindow(const AppFonts& fonts)
     tasks->addWidget(table_, 1);
 
     auto* resultPage = new QWidget;
-    pages->addTab(resultPage, QStringLiteral("شبیه‌سازی و گزارش‌ها"));
+    phaseTabs_->addTab(resultPage, QStringLiteral("شبیه‌سازی و گزارش‌ها"));
     auto* resultLayout = new QVBoxLayout(resultPage);
     resultLayout->setContentsMargins(12, 10, 12, 10);
     simulate_ = new QPushButton(QStringLiteral("اجرای زمان‌بندی EDF"));
@@ -323,6 +326,7 @@ MainWindow::MainWindow(const AppFonts& fonts)
     resultLayout->addWidget(statistics);
 
     resultTabs_ = new QTabWidget;
+    resultTabs_->setObjectName(QStringLiteral("scheduleResultsTabs"));
     resultLayout->addWidget(resultTabs_, 1);
     auto* schedulePage = new QWidget;
     auto* scheduleLayout = new QVBoxLayout(schedulePage);
@@ -349,6 +353,19 @@ MainWindow::MainWindow(const AppFonts& fonts)
          QStringLiteral("Duration")}, fonts.medium);
     idleLayout->addWidget(idleTable_);
     resultTabs_->addTab(idlePage, QStringLiteral("بازه‌های بیکاری"));
+
+    auto* chartPage = new QWidget;
+    auto* chartLayout = new QVBoxLayout(chartPage);
+    ganttScroll_ = new QScrollArea(chartPage);
+    ganttScroll_->setObjectName(QStringLiteral("ganttScroll"));
+    ganttScroll_->setLayoutDirection(Qt::LeftToRight);
+    ganttScroll_->setWidgetResizable(false);
+    ganttScroll_->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    gantt_ = new GanttChart;
+    ganttScroll_->setWidget(gantt_);
+    chartLayout->addWidget(ganttScroll_);
+    resultTabs_->addTab(chartPage, QStringLiteral("نمودار گانت"));
+    ganttScroll_->setMinimumHeight(190);
 
     status_ = new QLabel(QStringLiteral("پارامترها را وارد کنید و «تولید تسک‌ها» را بزنید."));
     status_->setObjectName(QStringLiteral("status"));
@@ -493,6 +510,7 @@ void MainWindow::showTaskSet(CsvData data)
     metrics_ = calculateMetrics(data.tasks, data.config.target);
     displayed_ = std::move(data);
     schedule_.reset();
+    gantt_->setSchedule(nullptr);
     scheduleTable_->setRowCount(0);
     jobsTable_->setRowCount(0);
     idleTable_->setRowCount(0);
@@ -559,8 +577,18 @@ void MainWindow::runSimulation()
     try {
         showSchedule(phase2::simulateEdf(displayed_.tasks));
     } catch (const std::bad_alloc&) {
+        schedule_.reset();
+        gantt_->setSchedule(nullptr);
+        scheduleTable_->setRowCount(0);
+        jobsTable_->setRowCount(0);
+        idleTable_->setRowCount(0);
         showStatus(QStringLiteral("سیستم نتوانست حافظهٔ برآوردشده را تخصیص دهد؛ هیچ نتیجهٔ ناقصی نمایش داده نشد."), true);
     } catch (const std::exception&) {
+        schedule_.reset();
+        gantt_->setSchedule(nullptr);
+        scheduleTable_->setRowCount(0);
+        jobsTable_->setRowCount(0);
+        idleTable_->setRowCount(0);
         showStatus(QStringLiteral("شبیه‌سازی برای این مجموعهٔ تسک انجام نشد."), true);
     }
 }
@@ -569,6 +597,10 @@ void MainWindow::showSchedule(phase2::Schedule schedule)
 {
     schedule_ = std::move(schedule);
     const auto& result = *schedule_;
+    gantt_->setSchedule(&result);
+    phaseTabs_->setCurrentIndex(1);
+    resultTabs_->setCurrentIndex(3);
+    ganttScroll_->horizontalScrollBar()->setValue(0);
     const auto putStat = [this](Stat stat, const QString& value) { stats_[stat]->setText(value); };
     putStat(AlgorithmStat, QStringLiteral("Preemptive EDF"));
     putStat(HyperperiodStat, QString::number(static_cast<qulonglong>(result.hyperperiod)));

@@ -274,6 +274,14 @@ void testPhase2Workflow(phase1::MainWindow& window)
           && widget<QTableWidget>(window, "scheduleTable").rowCount() > 0
           && widget<QTableWidget>(window, "idleTable").rowCount() > 0,
           "Generated simulation populates the complete job, schedule, and idle reports");
+    check(widget<QWidget>(window, "ganttChart").minimumWidth() >= 1000
+          && widget<QTabWidget>(window, "scheduleResultsTabs").count() == 4,
+          "The Gantt chart uses the scheduler output and is available with the report tabs");
+    const QString screenshot = qEnvironmentVariable("PHASE2_GUI_SCREENSHOT");
+    if (!screenshot.isEmpty()) {
+        QCoreApplication::processEvents();
+        check(window.grab().save(screenshot), "Capture the completed scheduling dashboard");
+    }
 
     const QString output = qEnvironmentVariable("PHASE2_DEMO_CSV_PATH");
     if (!output.isEmpty()) {

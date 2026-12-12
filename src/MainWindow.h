@@ -13,10 +13,12 @@ class QLineEdit;
 class QPushButton;
 class QTableWidget;
 class QTabWidget;
+class QScrollArea;
 
 namespace phase1 {
 
 struct AppFonts;
+class GanttChart;
 
 class MainWindow final : public QMainWindow {
 public:
@@ -50,8 +52,11 @@ private:
     QTableWidget* scheduleTable_{};
     QTableWidget* jobsTable_{};
     QTableWidget* idleTable_{};
+    GanttChart* gantt_{};
+    QScrollArea* ganttScroll_{};
     QPushButton* simulate_{};
     QTabWidget* resultTabs_{};
+    QTabWidget* phaseTabs_{};
     std::optional<phase2::Schedule> schedule_;
     QLabel* status_{};
     CsvData displayed_;

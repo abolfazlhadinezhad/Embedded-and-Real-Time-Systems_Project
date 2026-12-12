@@ -18,7 +18,7 @@ set(phase1_font_files
     font/IRANSansX-Bold.ttf
 )
 
-set(phase1_window_sources src/AppFonts.cpp src/MainWindow.cpp src/CsvManager.cpp)
+set(phase1_window_sources src/AppFonts.cpp src/MainWindow.cpp src/CsvManager.cpp src/GanttChart.cpp)
 
 qt_add_executable(PeriodicTaskGenerator WIN32 src/main.cpp ${phase1_window_sources})
 
