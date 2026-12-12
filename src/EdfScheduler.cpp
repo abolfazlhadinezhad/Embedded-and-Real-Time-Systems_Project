@@ -46,7 +46,16 @@ Schedule simulateEdf(const std::vector<phase1::Task>& tasks)
         const Tick deadline = nextDeadline < deadlines.size()
             ? jobs[deadlines[nextDeadline]].deadline : result.hyperperiod;
         if (ready.empty()) {
-            now = std::min(release, deadline);
+            const Tick end = std::min(release, deadline);
+            if (!result.segments.empty() && !result.segments.back().job) {
+                result.segments.back().end = end;
+                result.idle.back().end = end;
+            } else {
+                result.segments.push_back({now, end, std::nullopt, SegmentStatus::Idle});
+                result.idle.push_back({now, end});
+            }
+            result.totalIdle += end - now;
+            now = end;
             checkDeadlines(now);
             continue;
         }
@@ -77,6 +86,7 @@ Schedule simulateEdf(const std::vector<phase1::Task>& tasks)
         // Completion is recorded first, including at H. Missed jobs stay ready.
         checkDeadlines(now);
     }
+    result.idleRatio = 100.0 * static_cast<double>(result.totalIdle) / result.hyperperiod;
     return result;
 }
 

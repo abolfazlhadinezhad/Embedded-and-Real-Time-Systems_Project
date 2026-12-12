@@ -13,6 +13,12 @@ struct ExecutionSegment {
     SegmentStatus status;
 };
 
+struct IdleInterval {
+    Tick start;
+    Tick end;
+    Tick duration() const { return end - start; }
+};
+
 struct Schedule {
     Tick hyperperiod = 0;
     std::vector<Job> jobs;
@@ -20,6 +26,9 @@ struct Schedule {
     std::uint64_t preemptions = 0;
     std::vector<bool> preemptedJobs;
     std::uint64_t deadlineMisses = 0;
+    std::vector<IdleInterval> idle;
+    Tick totalIdle = 0;
+    double idleRatio = 0.0; // Percent of [0,H).
 };
 
 Schedule simulateEdf(const std::vector<phase1::Task>& tasks);

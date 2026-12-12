@@ -78,8 +78,8 @@ void testEdfExecution()
           "Initial dispatch and idle transitions do not count as preemptions");
     std::vector<std::pair<phase2::Tick, phase2::Tick>> taskOneSegments;
     for (const auto& segment : first.segments) {
-        check(segment.start < segment.end && segment.status == phase2::SegmentStatus::Executing,
-              "Execution segments are positive half-open intervals");
+        check(segment.start < segment.end, "Segments are positive half-open intervals");
+        if (!segment.job) continue;
         if (first.jobs[*segment.job].taskId == 1) {
             taskOneSegments.emplace_back(segment.start, segment.end);
         }
@@ -104,6 +104,25 @@ void testEdfExecution()
           && ties.jobs[1].completion == 2, "Equal deadlines choose lowest task ID");
     const auto large = phase2::simulateEdf({{1, 1, 2147483647, 2147483647, 0}});
     check(large.jobs[0].completion == 1, "Large H uses events, not a tick loop");
+}
+
+void testIdleIntervals()
+{
+    const auto single = phase2::simulateEdf({{1, 2, 5, 5, 0}});
+    check(single.idle.size() == 1 && single.idle[0].start == 2 && single.idle[0].end == 5
+          && single.totalIdle == 3 && single.idleRatio == 60.0, "Single task idle interval and ratio");
+    const auto merged = phase2::simulateEdf({{1, 1, 4, 4, 0}, {2, 1, 6, 6, 0}});
+    phase2::Tick end = 0;
+    phase2::Tick idle = 0;
+    bool previousIdle = false;
+    for (const auto& segment : merged.segments) {
+        check(segment.start == end && segment.end > segment.start, "Segments tile [0,H) without gaps");
+        check(!(previousIdle && !segment.job), "Adjacent idle segments must be merged");
+        if (!segment.job) idle += segment.end - segment.start;
+        previousIdle = !segment.job;
+        end = segment.end;
+    }
+    check(end == 12 && idle == 7 && merged.totalIdle == 7, "Idle duration is exact across deadlines");
 }
 
 void testDeadlineMisses()
@@ -135,6 +154,7 @@ int main()
         testResourceChecks();
         testEdfExecution();
         testDeadlineMisses();
+        testIdleIntervals();
         std::cout << "Phase 2 scheduler tests passed\n";
         return 0;
     } catch (const std::exception& e) {
