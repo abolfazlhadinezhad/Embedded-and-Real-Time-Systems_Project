@@ -17,6 +17,8 @@ struct Schedule {
     Tick hyperperiod = 0;
     std::vector<Job> jobs;
     std::vector<ExecutionSegment> segments;
+    std::uint64_t preemptions = 0;
+    std::vector<bool> preemptedJobs;
 };
 
 Schedule simulateEdf(const std::vector<phase1::Task>& tasks);
