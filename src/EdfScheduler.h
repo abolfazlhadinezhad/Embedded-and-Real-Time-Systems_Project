@@ -29,6 +29,14 @@ struct Schedule {
     std::vector<IdleInterval> idle;
     Tick totalIdle = 0;
     double idleRatio = 0.0; // Percent of [0,H).
+    Tick busyTime = 0;
+    double observedUtilization = 0.0; // Percent of [0,H).
+    std::uint64_t completedJobs = 0;
+    std::uint64_t incompleteJobs = 0;
+    std::uint64_t lateCompletedJobs = 0;
+    double theoreticalUtilization = 0.0;
+    bool utilizationTestApplicable = false;
+    bool theoreticallySchedulable = false;
 };
 
 Schedule simulateEdf(const std::vector<phase1::Task>& tasks);

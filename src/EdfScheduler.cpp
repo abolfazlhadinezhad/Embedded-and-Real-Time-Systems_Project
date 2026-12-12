@@ -87,6 +87,23 @@ Schedule simulateEdf(const std::vector<phase1::Task>& tasks)
         checkDeadlines(now);
     }
     result.idleRatio = 100.0 * static_cast<double>(result.totalIdle) / result.hyperperiod;
+    result.busyTime = result.hyperperiod - result.totalIdle;
+    result.observedUtilization = 100.0 * static_cast<double>(result.busyTime) / result.hyperperiod;
+    const auto metrics = phase1::calculateMetrics(tasks, 0.0);
+    result.theoreticalUtilization = 100.0 * metrics.utilization;
+    result.utilizationTestApplicable = std::all_of(tasks.begin(), tasks.end(), [](const auto& task) {
+        return task.execution > 0 && task.period > 0 && task.deadline == task.period
+            && task.offset == 0;
+    });
+    result.theoreticallySchedulable = result.utilizationTestApplicable && metrics.utilization <= 1.0;
+    for (const auto& job : jobs) {
+        if (job.completed()) {
+            ++result.completedJobs;
+            if (*job.completion > job.deadline) ++result.lateCompletedJobs;
+        } else {
+            ++result.incompleteJobs;
+        }
+    }
     return result;
 }
 

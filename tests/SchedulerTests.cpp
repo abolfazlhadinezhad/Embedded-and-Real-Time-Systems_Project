@@ -93,6 +93,10 @@ void testEdfExecution()
     check(first.hyperperiod == 40 && first.jobs.size() == 5
           && std::abs(phase1::calculateMetrics(fixture, 0).utilization - 0.5) < 1e-12,
           "User preemption unit fixture has H=40 and U=0.5");
+    check(first.theoreticalUtilization == 50.0 && first.busyTime == 20
+          && first.observedUtilization == 50.0 && first.completedJobs == 5
+          && first.incompleteJobs == 0 && first.utilizationTestApplicable
+          && first.theoreticallySchedulable, "Preemption fixture theoretical and observed statistics");
     for (std::size_t i = 0; i < first.jobs.size(); ++i) {
         check(first.jobs[i].completion == repeated.jobs[i].completion, "Deterministic completions");
         if (first.jobs[i].taskId == 1) {
@@ -110,7 +114,10 @@ void testIdleIntervals()
 {
     const auto single = phase2::simulateEdf({{1, 2, 5, 5, 0}});
     check(single.idle.size() == 1 && single.idle[0].start == 2 && single.idle[0].end == 5
-          && single.totalIdle == 3 && single.idleRatio == 60.0, "Single task idle interval and ratio");
+          && single.totalIdle == 3 && single.idleRatio == 60.0 && single.busyTime == 2
+          && single.observedUtilization == 40.0 && single.completedJobs == 1
+          && single.incompleteJobs == 0 && single.utilizationTestApplicable
+          && single.theoreticallySchedulable, "Single task intervals and scheduling statistics");
     const auto merged = phase2::simulateEdf({{1, 1, 4, 4, 0}, {2, 1, 6, 6, 0}});
     phase2::Tick end = 0;
     phase2::Tick idle = 0;
@@ -132,6 +139,7 @@ void testDeadlineMisses()
           && boundary.jobs[0].completion == 4 && !boundary.jobs[0].deadlineMiss
           && boundary.jobs[1].remaining == 3 && !boundary.jobs[1].completion
           && boundary.jobs[1].deadlineMiss, "Misses at H preserve unfinished work and no new release");
+    check(boundary.completedJobs == 1 && boundary.incompleteJobs == 1, "Count incomplete jobs at H");
     const auto overload = phase2::simulateEdf({{1, 3, 4, 4, 0}, {2, 4, 5, 5, 0}});
     std::uint64_t misses = 0;
     bool lateCompletion = false;
