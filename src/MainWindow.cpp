@@ -549,7 +549,13 @@ void MainWindow::showTaskSet(CsvData data)
 
 void MainWindow::runSimulation()
 {
-    const auto plan = phase2::planSimulation(displayed_.tasks);
+    phase2::SimulationPlan plan;
+    try {
+        plan = phase2::planSimulation(displayed_.tasks);
+    } catch (const std::bad_alloc&) {
+        showStatus(QStringLiteral("برای پیش‌بررسی مجموعهٔ تسک‌ها حافظهٔ کافی وجود ندارد؛ شبیه‌سازی آغاز نشد."), true);
+        return;
+    }
     if (!plan.allowed()) {
         const QString hyperperiod = plan.metrics.hyperperiod
             ? QString::number(static_cast<qulonglong>(*plan.metrics.hyperperiod))
@@ -583,6 +589,7 @@ void MainWindow::runSimulation()
         scheduleTable_->setRowCount(0);
         jobsTable_->setRowCount(0);
         idleTable_->setRowCount(0);
+        for (auto* value : stats_) value->setText(QStringLiteral("—"));
         showStatus(QStringLiteral("سیستم نتوانست حافظهٔ برآوردشده را تخصیص دهد؛ هیچ نتیجهٔ ناقصی نمایش داده نشد."), true);
     } catch (const std::exception&) {
         schedule_.reset();
@@ -590,6 +597,7 @@ void MainWindow::runSimulation()
         scheduleTable_->setRowCount(0);
         jobsTable_->setRowCount(0);
         idleTable_->setRowCount(0);
+        for (auto* value : stats_) value->setText(QStringLiteral("—"));
         showStatus(QStringLiteral("شبیه‌سازی برای این مجموعهٔ تسک انجام نشد."), true);
     }
 }
