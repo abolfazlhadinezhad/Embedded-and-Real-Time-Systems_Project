@@ -72,6 +72,8 @@ void testEdfExecution()
     const auto repeated = phase2::simulateEdf(fixture);
     check(first.preemptions == 1 && first.preemptedJobs[0],
           "Required two-task unit fixture has exactly one real preemption");
+    check(first.deadlineMisses == 0 && exact.deadlineMisses == 0,
+          "Preemption is schedulable; completion exactly at deadline H is not a miss");
     check(single.preemptions == 0 && exact.preemptions == 0,
           "Initial dispatch and idle transitions do not count as preemptions");
     std::vector<std::pair<phase2::Tick, phase2::Tick>> taskOneSegments;
@@ -103,6 +105,27 @@ void testEdfExecution()
     const auto large = phase2::simulateEdf({{1, 1, 2147483647, 2147483647, 0}});
     check(large.jobs[0].completion == 1, "Large H uses events, not a tick loop");
 }
+
+void testDeadlineMisses()
+{
+    const auto boundary = phase2::simulateEdf({{1, 4, 5, 5, 0}, {2, 4, 5, 5, 0}});
+    check(boundary.deadlineMisses == 1 && boundary.jobs.size() == 2
+          && boundary.jobs[0].completion == 4 && !boundary.jobs[0].deadlineMiss
+          && boundary.jobs[1].remaining == 3 && !boundary.jobs[1].completion
+          && boundary.jobs[1].deadlineMiss, "Misses at H preserve unfinished work and no new release");
+    const auto overload = phase2::simulateEdf({{1, 3, 4, 4, 0}, {2, 4, 5, 5, 0}});
+    std::uint64_t misses = 0;
+    bool lateCompletion = false;
+    for (const auto& job : overload.jobs) {
+        if (job.deadlineMiss) ++misses;
+        if (job.completion && *job.completion > job.deadline) {
+            lateCompletion = true;
+            check(job.deadlineMiss, "Late completion retains deadline miss");
+        }
+    }
+    check(lateCompletion && misses == overload.deadlineMisses && misses > 0,
+          "Overload keeps missed jobs and counts each miss once");
+}
 } // namespace
 
 int main()
@@ -111,6 +134,7 @@ int main()
         testJobGeneration();
         testResourceChecks();
         testEdfExecution();
+        testDeadlineMisses();
         std::cout << "Phase 2 scheduler tests passed\n";
         return 0;
     } catch (const std::exception& e) {

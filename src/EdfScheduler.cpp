@@ -1,6 +1,7 @@
 #include "EdfScheduler.h"
 
 #include <algorithm>
+#include <numeric>
 #include <queue>
 #include <tuple>
 
@@ -13,6 +14,21 @@ Schedule simulateEdf(const std::vector<phase1::Task>& tasks)
     result.hyperperiod = *phase1::calculateMetrics(tasks, 0.0).hyperperiod;
     auto& jobs = result.jobs;
     result.preemptedJobs.resize(jobs.size(), false);
+    std::vector<std::size_t> deadlines(jobs.size());
+    std::iota(deadlines.begin(), deadlines.end(), 0);
+    std::sort(deadlines.begin(), deadlines.end(), [&jobs](std::size_t a, std::size_t b) {
+        return jobs[a].deadline < jobs[b].deadline;
+    });
+    std::size_t nextDeadline = 0;
+    const auto checkDeadlines = [&](Tick time) {
+        while (nextDeadline < deadlines.size() && jobs[deadlines[nextDeadline]].deadline <= time) {
+            auto& job = jobs[deadlines[nextDeadline++]];
+            if (!job.completed()) {
+                job.deadlineMiss = true;
+                ++result.deadlineMisses;
+            }
+        }
+    };
     const auto later = [&jobs](std::size_t a, std::size_t b) {
         return std::tie(jobs[a].deadline, jobs[a].taskId, jobs[a].index)
              > std::tie(jobs[b].deadline, jobs[b].taskId, jobs[b].index);
@@ -27,8 +43,11 @@ Schedule simulateEdf(const std::vector<phase1::Task>& tasks)
         }
         const Tick release = nextRelease < jobs.size()
             ? jobs[nextRelease].release : result.hyperperiod;
+        const Tick deadline = nextDeadline < deadlines.size()
+            ? jobs[deadlines[nextDeadline]].deadline : result.hyperperiod;
         if (ready.empty()) {
-            now = release;
+            now = std::min(release, deadline);
+            checkDeadlines(now);
             continue;
         }
         const auto selected = ready.top();
@@ -40,7 +59,8 @@ Schedule simulateEdf(const std::vector<phase1::Task>& tasks)
         previous = selected;
         auto& job = jobs[selected];
         // Subtract first to avoid overflowing now + remaining near the tick limit.
-        const Tick elapsed = std::min({job.remaining, release - now, result.hyperperiod - now});
+        const Tick elapsed = std::min({job.remaining, release - now, deadline - now,
+                                       result.hyperperiod - now});
         if (!result.segments.empty() && result.segments.back().job == selected
             && result.segments.back().end == now) {
             result.segments.back().end = now + elapsed;
@@ -54,6 +74,8 @@ Schedule simulateEdf(const std::vector<phase1::Task>& tasks)
         } else {
             ready.push(selected);
         }
+        // Completion is recorded first, including at H. Missed jobs stay ready.
+        checkDeadlines(now);
     }
     return result;
 }

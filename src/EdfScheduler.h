@@ -19,6 +19,7 @@ struct Schedule {
     std::vector<ExecutionSegment> segments;
     std::uint64_t preemptions = 0;
     std::vector<bool> preemptedJobs;
+    std::uint64_t deadlineMisses = 0;
 };
 
 Schedule simulateEdf(const std::vector<phase1::Task>& tasks);
