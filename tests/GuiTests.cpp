@@ -1,5 +1,6 @@
 #include "AppFonts.h"
 #include "MainWindow.h"
+#include "TaskGenerator.h"
 
 #include <QApplication>
 #include <QDialog>
@@ -145,6 +146,7 @@ void testWorkflow(phase1::MainWindow& window)
     auto& generate = widget<QPushButton>(window, "generate");
     auto& save = widget<QPushButton>(window, "saveCsv");
     auto& load = widget<QPushButton>(window, "loadCsv");
+    auto& simulate = widget<QPushButton>(window, "runEdf");
     auto& table = widget<QTableWidget>(window, "taskTable");
     auto& status = widget<QLabel>(window, "status");
     const auto result = [&window](const char* name) { return widget<QLabel>(window, name).text(); };
@@ -164,6 +166,13 @@ void testWorkflow(phase1::MainWindow& window)
     check(result("hyperperiodResult") == QStringLiteral("3887563680"), "Displayed default hyperperiod");
     check(result("totalJobsResult") == QStringLiteral("1002855655"), "Displayed default total jobs");
     check(result("attemptsResult") == QStringLiteral("1"), "Displayed default attempt count");
+    check(simulate.isEnabled(), "Valid oversized task sets can show an exact preflight resource report");
+    click(simulate);
+    check(failed() && status.text().contains(QStringLiteral("3887563680"))
+          && status.text().contains(QStringLiteral("1002855655"))
+          && status.text().contains(QStringLiteral("۱۲۸ MiB"))
+          && widget<QTableWidget>(window, "jobSummaryTable").rowCount() == 0,
+          "Reject the default task set before allocation and display exact preflight totals");
 
     auto* sixth = table.item(5, 0);
     table.scrollToItem(sixth);
@@ -228,6 +237,60 @@ void testWorkflow(phase1::MainWindow& window)
     check(result("totalJobsResult") == QStringLiteral("1002855655"), "Loading recomputes the saved set's metrics");
 }
 
+void testPhase2Workflow(phase1::MainWindow& window)
+{
+    auto& count = widget<QLineEdit>(window, "taskCount");
+    auto& target = widget<QLineEdit>(window, "target");
+    auto& minimum = widget<QLineEdit>(window, "minPeriod");
+    auto& maximum = widget<QLineEdit>(window, "maxPeriod");
+    auto& seed = widget<QLineEdit>(window, "seed");
+    auto& attempts = widget<QLineEdit>(window, "maxAttempts");
+    auto& generate = widget<QPushButton>(window, "generate");
+    auto& simulate = widget<QPushButton>(window, "runEdf");
+    auto& status = widget<QLabel>(window, "status");
+    count.setText(QStringLiteral("10"));
+    target.setText(QStringLiteral("0.60"));
+    minimum.setText(QStringLiteral("20"));
+    maximum.setText(QStringLiteral("21"));
+    seed.setText(QStringLiteral("12345"));
+    attempts.setText(QStringLiteral("10000"));
+    click(generate);
+    check(!status.property("error").toBool()
+          && widget<QLabel>(window, "hyperperiodResult").text() == QStringLiteral("420")
+          && widget<QLabel>(window, "totalJobsResult").text() == QStringLiteral("205"),
+          "Existing Phase 1 generator supplies the reproducible 20-to-21-tick demo task set");
+    click(simulate);
+    check(!status.property("error").toBool(), "Run the compact generated EDF demonstration");
+    check(widget<QLabel>(window, "stat1").text() == QStringLiteral("420")
+          && widget<QLabel>(window, "stat2").text() == QStringLiteral("205")
+          && widget<QLabel>(window, "stat3").text() == QStringLiteral("205")
+          && widget<QLabel>(window, "stat5").text() == QStringLiteral("0")
+          && widget<QLabel>(window, "stat6").text() == QStringLiteral("0")
+          && widget<QLabel>(window, "stat7").text() == QStringLiteral("1")
+          && widget<QLabel>(window, "stat11").text() == QStringLiteral("58.33%")
+          && widget<QLabel>(window, "stat12").text() == QStringLiteral("58.33%"),
+          "Demonstration statistics match the generated task set");
+    check(widget<QTableWidget>(window, "jobSummaryTable").rowCount() == 205
+          && widget<QTableWidget>(window, "scheduleTable").rowCount() > 0
+          && widget<QTableWidget>(window, "idleTable").rowCount() > 0,
+          "Generated simulation populates the complete job, schedule, and idle reports");
+
+    const QString output = qEnvironmentVariable("PHASE2_DEMO_CSV_PATH");
+    if (!output.isEmpty()) {
+        phase1::Config config;
+        config.taskCount = 10; config.target = 0.60; config.minPeriod = 20; config.maxPeriod = 21;
+        config.seed = 12345; config.maxAttempts = 10000;
+        const auto generated = phase1::generateTasks(config);
+        phase1::CsvData saved{config, generated.tasks, generated.attempts};
+        QString error;
+        check(phase1::saveCsv(output, saved, error), "Preserve actual Phase 1 demo task set as CSV");
+        phase1::CsvData restored;
+        check(phase1::loadCsv(output, restored, error) && restored.config.seed == 12345
+              && restored.tasks.size() == 10 && restored.attempts == generated.attempts,
+              "Reload the exact generated demo CSV");
+    }
+}
+
 } // namespace
 
 int main(int argc, char* argv[])
@@ -244,6 +307,7 @@ int main(int argc, char* argv[])
         window.show();
         check(QTest::qWaitForWindowExposed(&window), "The application window must be visible");
         testWorkflow(window);
+        testPhase2Workflow(window);
         std::cout << "Phase 1 Windows GUI tests passed\n";
         return EXIT_SUCCESS;
     } catch (const std::exception& error) {

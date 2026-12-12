@@ -7,6 +7,7 @@
 #include <QFileDialog>
 #include <QFormLayout>
 #include <QFrame>
+#include <QGridLayout>
 #include <QHeaderView>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -16,6 +17,8 @@
 #include <QSignalBlocker>
 #include <QStyle>
 #include <QTableWidget>
+#include <QTableWidgetItem>
+#include <QTabWidget>
 #include <QVBoxLayout>
 
 #include <limits>
@@ -119,6 +122,39 @@ QString formatUtilization(double value)
     return QString::number(value, 'f', 6);
 }
 
+QString formatPercent(double value)
+{
+    return QString::number(value, 'f', 2) + QStringLiteral("%");
+}
+
+QTableWidget* makeResultTable(QWidget* parent, const QString& name,
+                              const QStringList& columns, const QFont& font)
+{
+    auto* table = new QTableWidget(parent);
+    table->setObjectName(name);
+    table->setLayoutDirection(Qt::LeftToRight);
+    table->setColumnCount(columns.size());
+    table->setHorizontalHeaderLabels(columns);
+    table->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    table->horizontalHeader()->setStretchLastSection(true);
+    table->horizontalHeader()->setFont(font);
+    table->verticalHeader()->hide();
+    table->setAlternatingRowColors(true);
+    table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    table->setSelectionBehavior(QAbstractItemView::SelectRows);
+    return table;
+}
+
+void setResultRow(QTableWidget& table, int row, const QStringList& values)
+{
+    table.insertRow(row);
+    for (int column = 0; column < values.size(); ++column) {
+        auto* item = new QTableWidgetItem(values[column]);
+        item->setTextAlignment(Qt::AlignCenter);
+        table.setItem(row, column, item);
+    }
+}
+
 QString chooseCsvFile(QWidget* parent, bool saving)
 {
     QFileDialog dialog(parent);
@@ -160,9 +196,14 @@ MainWindow::MainWindow(const AppFonts& fonts)
     heading->setFont(titleFont);
     main->addWidget(heading);
 
-    auto* columns = new QHBoxLayout;
+    auto* pages = new QTabWidget;
+    pages->setObjectName(QStringLiteral("phaseTabs"));
+    main->addWidget(pages, 1);
+
+    auto* taskPage = new QWidget;
+    pages->addTab(taskPage, QStringLiteral("تولید و مجموعهٔ تسک‌ها"));
+    auto* columns = new QHBoxLayout(taskPage);
     columns->setSpacing(12);
-    main->addLayout(columns, 1);
 
     auto* sidePanel = new QWidget;
     sidePanel->setMinimumWidth(355);
@@ -248,6 +289,67 @@ MainWindow::MainWindow(const AppFonts& fonts)
     table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     tasks->addWidget(table_, 1);
 
+    auto* resultPage = new QWidget;
+    pages->addTab(resultPage, QStringLiteral("شبیه‌سازی و گزارش‌ها"));
+    auto* resultLayout = new QVBoxLayout(resultPage);
+    resultLayout->setContentsMargins(12, 10, 12, 10);
+    simulate_ = new QPushButton(QStringLiteral("اجرای زمان‌بندی EDF"));
+    simulate_->setObjectName(QStringLiteral("runEdf"));
+    simulate_->setFont(fonts.bold);
+    simulate_->setEnabled(false);
+    resultLayout->addWidget(simulate_);
+
+    auto* statistics = new QFrame;
+    statistics->setProperty("card", true);
+    auto* statsGrid = new QGridLayout(statistics);
+    const std::array<QString, StatCount> statNames{{
+        QStringLiteral("الگوریتم"), QStringLiteral("ابر‌دوره"), QStringLiteral("کل کارها"),
+        QStringLiteral("کارهای تکمیل‌شده"), QStringLiteral("کارهای ناتمام"),
+        QStringLiteral("نقض مهلت"), QStringLiteral("تکمیل پس از مهلت"),
+        QStringLiteral("پیش‌دستی"), QStringLiteral("زمان بیکاری"),
+        QStringLiteral("نسبت بیکاری"), QStringLiteral("زمان مشغول"),
+        QStringLiteral("بهره‌وری نظری"), QStringLiteral("بهره‌وری مشاهده‌شده"),
+        QStringLiteral("تحلیل امکان‌پذیری")
+    }};
+    for (int i = 0; i < StatCount; ++i) {
+        auto* label = new QLabel(QStringLiteral("—"));
+        label->setObjectName(QStringLiteral("stat%1").arg(i));
+        label->setFont(fonts.medium);
+        label->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        stats_[i] = label;
+        statsGrid->addWidget(new QLabel(statNames[i]), i / 3, (i % 3) * 2);
+        statsGrid->addWidget(label, i / 3, (i % 3) * 2 + 1);
+    }
+    resultLayout->addWidget(statistics);
+
+    resultTabs_ = new QTabWidget;
+    resultLayout->addWidget(resultTabs_, 1);
+    auto* schedulePage = new QWidget;
+    auto* scheduleLayout = new QVBoxLayout(schedulePage);
+    scheduleTable_ = makeResultTable(schedulePage, QStringLiteral("scheduleTable"),
+        {QStringLiteral("Start Time"), QStringLiteral("End Time"),
+         QStringLiteral("Task ID"), QStringLiteral("Job ID"), QStringLiteral("Status")}, fonts.medium);
+    scheduleLayout->addWidget(scheduleTable_);
+    resultTabs_->addTab(schedulePage, QStringLiteral("جدول زمان‌بندی"));
+
+    auto* jobPage = new QWidget;
+    auto* jobLayout = new QVBoxLayout(jobPage);
+    jobsTable_ = makeResultTable(jobPage, QStringLiteral("jobSummaryTable"),
+        {QStringLiteral("Task ID"), QStringLiteral("Job ID"),
+         QStringLiteral("Release Time"), QStringLiteral("Absolute Deadline"),
+         QStringLiteral("Required Execution"), QStringLiteral("Completion Time"),
+         QStringLiteral("Completion Status"), QStringLiteral("Deadline Miss")}, fonts.medium);
+    jobLayout->addWidget(jobsTable_);
+    resultTabs_->addTab(jobPage, QStringLiteral("خلاصهٔ کارها"));
+
+    auto* idlePage = new QWidget;
+    auto* idleLayout = new QVBoxLayout(idlePage);
+    idleTable_ = makeResultTable(idlePage, QStringLiteral("idleTable"),
+        {QStringLiteral("Start Time"), QStringLiteral("End Time"),
+         QStringLiteral("Duration")}, fonts.medium);
+    idleLayout->addWidget(idleTable_);
+    resultTabs_->addTab(idlePage, QStringLiteral("بازه‌های بیکاری"));
+
     status_ = new QLabel(QStringLiteral("پارامترها را وارد کنید و «تولید تسک‌ها» را بزنید."));
     status_->setObjectName(QStringLiteral("status"));
     status_->setWordWrap(true);
@@ -257,6 +359,7 @@ MainWindow::MainWindow(const AppFonts& fonts)
     connect(save_, &QPushButton::clicked, this, &MainWindow::saveTaskSet);
     connect(load_, &QPushButton::clicked, this, &MainWindow::loadTaskSet);
     connect(table_, &QTableWidget::itemSelectionChanged, this, &MainWindow::showSelectedJobs);
+    connect(simulate_, &QPushButton::clicked, this, &MainWindow::runSimulation);
 }
 
 std::optional<Config> MainWindow::readConfig(QString& error) const
@@ -389,6 +492,12 @@ void MainWindow::showTaskSet(CsvData data)
 {
     metrics_ = calculateMetrics(data.tasks, data.config.target);
     displayed_ = std::move(data);
+    schedule_.reset();
+    scheduleTable_->setRowCount(0);
+    jobsTable_->setRowCount(0);
+    idleTable_->setRowCount(0);
+    for (auto* value : stats_) value->setText(QStringLiteral("—"));
+    simulate_->setEnabled(!displayed_.tasks.empty());
     save_->setEnabled(true);
 
     {
@@ -417,6 +526,117 @@ void MainWindow::showTaskSet(CsvData data)
     results_[TotalJobsValue]->setText(formatCount(metrics_.totalJobs));
     results_[AttemptsValue]->setText(QString::number(displayed_.attempts));
     showSelectedJobs();
+}
+
+void MainWindow::runSimulation()
+{
+    const auto plan = phase2::planSimulation(displayed_.tasks);
+    if (!plan.allowed()) {
+        const QString hyperperiod = plan.metrics.hyperperiod
+            ? QString::number(static_cast<qulonglong>(*plan.metrics.hyperperiod))
+            : QStringLiteral("سرریز");
+        const QString jobs = plan.metrics.totalJobs
+            ? QString::number(static_cast<qulonglong>(*plan.metrics.totalJobs))
+            : QStringLiteral("سرریز");
+        const QString estimate = plan.estimatedBytes
+            ? QStringLiteral("%1 MiB").arg(static_cast<double>(*plan.estimatedBytes) / (1024.0 * 1024.0), 0, 'f', 2)
+            : QStringLiteral("قابل محاسبه نیست");
+        QString reason;
+        if (plan.error == phase2::PlanError::ResourceLimit) {
+            reason = QStringLiteral("مجموعه از حد مجاز شبیه‌سازی (۲۰٬۰۰۰ کار یا ۱۲۸ MiB برآورد حافظه) بیشتر است. هیچ کاری تولید یا حذف نشد؛ پارامترهای تسک تغییر نکردند.");
+        } else if (plan.error == phase2::PlanError::HyperperiodOverflow
+                   || plan.error == phase2::PlanError::JobCountOverflow) {
+            reason = QStringLiteral("ابر‌دوره یا تعداد کارها از محدودهٔ محاسبات ۶۴ بیتی بیشتر است؛ شبیه‌سازی شروع نشد.");
+        } else if (plan.error == phase2::PlanError::MemoryOverflow) {
+            reason = QStringLiteral("برآورد حافظه از محدودهٔ محاسبات ۶۴ بیتی بیشتر است؛ شبیه‌سازی شروع نشد.");
+        } else {
+            reason = QStringLiteral("مجموعهٔ تسک برای مدل پایه EDF معتبر نیست.");
+        }
+        showStatus(QStringLiteral("ابر‌دوره: %1 تیک؛ تعداد دقیق کارها: %2؛ حافظهٔ برآوردشده: %3. %4")
+                       .arg(hyperperiod, jobs, estimate, reason), true);
+        return;
+    }
+    try {
+        showSchedule(phase2::simulateEdf(displayed_.tasks));
+    } catch (const std::bad_alloc&) {
+        showStatus(QStringLiteral("سیستم نتوانست حافظهٔ برآوردشده را تخصیص دهد؛ هیچ نتیجهٔ ناقصی نمایش داده نشد."), true);
+    } catch (const std::exception&) {
+        showStatus(QStringLiteral("شبیه‌سازی برای این مجموعهٔ تسک انجام نشد."), true);
+    }
+}
+
+void MainWindow::showSchedule(phase2::Schedule schedule)
+{
+    schedule_ = std::move(schedule);
+    const auto& result = *schedule_;
+    const auto putStat = [this](Stat stat, const QString& value) { stats_[stat]->setText(value); };
+    putStat(AlgorithmStat, QStringLiteral("Preemptive EDF"));
+    putStat(HyperperiodStat, QString::number(static_cast<qulonglong>(result.hyperperiod)));
+    putStat(JobsStat, QString::number(static_cast<qulonglong>(result.jobs.size())));
+    putStat(CompletedStat, QString::number(static_cast<qulonglong>(result.completedJobs)));
+    putStat(IncompleteStat, QString::number(static_cast<qulonglong>(result.incompleteJobs)));
+    putStat(MissesStat, QString::number(static_cast<qulonglong>(result.deadlineMisses)));
+    putStat(LateStat, QString::number(static_cast<qulonglong>(result.lateCompletedJobs)));
+    putStat(PreemptionsStat, QString::number(static_cast<qulonglong>(result.preemptions)));
+    putStat(IdleStat, QStringLiteral("%1 تیک").arg(static_cast<qulonglong>(result.totalIdle)));
+    putStat(IdleRatioStat, formatPercent(result.idleRatio));
+    putStat(BusyStat, QStringLiteral("%1 تیک").arg(static_cast<qulonglong>(result.busyTime)));
+    putStat(TheoreticalStat, formatPercent(result.theoreticalUtilization));
+    putStat(ObservedStat, formatPercent(result.observedUtilization));
+    const bool utilizationMatches = std::abs(result.theoreticalUtilization - result.observedUtilization) < 1e-9;
+    const QString analysis = result.utilizationTestApplicable
+        ? QStringLiteral("آزمون EDF: %1؛ شبیه‌سازی: %2%3")
+              .arg(result.theoreticallySchedulable ? QStringLiteral("قابل زمان‌بندی")
+                                                  : QStringLiteral("غیرقابل زمان‌بندی"),
+                   result.deadlineMisses == 0 ? QStringLiteral("بدون نقض مهلت")
+                                              : QStringLiteral("دارای نقض مهلت"),
+                   result.deadlineMisses == 0 && !utilizationMatches
+                       ? QStringLiteral("؛ اختلاف بهره‌وری نیازمند بررسی است") : QString{})
+        : QStringLiteral("آزمون سادهٔ بهره‌وری برای این مجموعه معتبر نیست.");
+    putStat(AnalysisStat, analysis);
+
+    scheduleTable_->setRowCount(0);
+    for (const auto& segment : result.segments) {
+        if (!segment.job) {
+            setResultRow(*scheduleTable_, scheduleTable_->rowCount(),
+                         {QString::number(static_cast<qulonglong>(segment.start)),
+                          QString::number(static_cast<qulonglong>(segment.end)),
+                          QStringLiteral("—"), QStringLiteral("—"), QStringLiteral("بیکاری")});
+            continue;
+        }
+        const auto index = *segment.job;
+        const auto& job = result.jobs[index];
+        const auto status = result.preemptedJobs[index]
+            ? QStringLiteral("تکهٔ پیش‌دستی‌شده") : QStringLiteral("اجرا");
+        setResultRow(*scheduleTable_, scheduleTable_->rowCount(),
+                     {QString::number(static_cast<qulonglong>(segment.start)),
+                      QString::number(static_cast<qulonglong>(segment.end)),
+                      QStringLiteral("T%1").arg(job.taskId),
+                      QString::fromStdString(job.id()), status});
+    }
+
+    jobsTable_->setRowCount(0);
+    for (const auto& job : result.jobs) {
+        setResultRow(*jobsTable_, jobsTable_->rowCount(),
+                     {QStringLiteral("T%1").arg(job.taskId), QString::fromStdString(job.id()),
+                      QString::number(static_cast<qulonglong>(job.release)),
+                      QString::number(static_cast<qulonglong>(job.deadline)),
+                      QString::number(static_cast<qulonglong>(job.required)),
+                      job.completion ? QString::number(static_cast<qulonglong>(*job.completion))
+                                     : QStringLiteral("—"),
+                      job.completed() ? QStringLiteral("تکمیل‌شده") : QStringLiteral("ناتمام"),
+                      job.deadlineMiss ? QStringLiteral("بله") : QStringLiteral("خیر")});
+    }
+
+    idleTable_->setRowCount(0);
+    for (const auto& interval : result.idle) {
+        setResultRow(*idleTable_, idleTable_->rowCount(),
+                     {QString::number(static_cast<qulonglong>(interval.start)),
+                      QString::number(static_cast<qulonglong>(interval.end)),
+                      QString::number(static_cast<qulonglong>(interval.duration()))});
+    }
+    showStatus(QStringLiteral("شبیه‌سازی EDF کامل شد؛ %1 نقض مهلت ثبت شد.")
+                   .arg(static_cast<qulonglong>(result.deadlineMisses)), result.deadlineMisses != 0);
 }
 
 void MainWindow::showSelectedJobs()

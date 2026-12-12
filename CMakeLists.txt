@@ -26,7 +26,7 @@ add_library(phase1_core STATIC src/Task.cpp src/TaskGenerator.cpp src/TaskMetric
 target_include_directories(phase1_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 add_library(phase2_core STATIC src/JobGenerator.cpp src/EdfScheduler.cpp)
 target_link_libraries(phase2_core PUBLIC phase1_core)
-target_link_libraries(PeriodicTaskGenerator PRIVATE phase1_core Qt6::Widgets)
+target_link_libraries(PeriodicTaskGenerator PRIVATE phase2_core Qt6::Widgets)
 
 qt_add_resources(PeriodicTaskGenerator "phase1_fonts"
     PREFIX "/fonts"
@@ -72,7 +72,7 @@ if(BUILD_TESTING)
 
     find_package(Qt6 6.5 REQUIRED COMPONENTS Test)
     add_executable(phase1_gui_tests tests/GuiTests.cpp ${phase1_window_sources})
-    target_link_libraries(phase1_gui_tests PRIVATE phase1_core Qt6::Widgets Qt6::Test)
+    target_link_libraries(phase1_gui_tests PRIVATE phase2_core Qt6::Widgets Qt6::Test)
     qt_add_resources(phase1_gui_tests "phase1_test_fonts"
         PREFIX "/fonts"
         BASE "${CMAKE_CURRENT_SOURCE_DIR}/font"
