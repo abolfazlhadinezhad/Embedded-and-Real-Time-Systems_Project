@@ -24,6 +24,7 @@
 #include <QTabWidget>
 #include <QVBoxLayout>
 
+#include <cmath>
 #include <limits>
 #include <new>
 #include <utility>
@@ -616,7 +617,7 @@ void MainWindow::showSchedule(phase2::Schedule schedule)
     putStat(TheoreticalStat, formatPercent(result.theoreticalUtilization));
     putStat(ObservedStat, formatPercent(result.observedUtilization));
     const bool utilizationMatches = std::abs(result.theoreticalUtilization - result.observedUtilization) < 1e-9;
-    const QString analysis = result.utilizationTestApplicable
+    QString analysis = result.utilizationTestApplicable
         ? QStringLiteral("آزمون EDF: %1؛ شبیه‌سازی: %2%3")
               .arg(result.theoreticallySchedulable ? QStringLiteral("قابل زمان‌بندی")
                                                   : QStringLiteral("غیرقابل زمان‌بندی"),
@@ -625,6 +626,9 @@ void MainWindow::showSchedule(phase2::Schedule schedule)
                    result.deadlineMisses == 0 && !utilizationMatches
                        ? QStringLiteral("؛ اختلاف بهره‌وری نیازمند بررسی است") : QString{})
         : QStringLiteral("آزمون سادهٔ بهره‌وری برای این مجموعه معتبر نیست.");
+    if (result.theoreticallySchedulable && result.deadlineMisses != 0) {
+        analysis += QStringLiteral("؛ نتیجه با آزمون EDF سازگار نیست و پیاده‌سازی باید بررسی شود.");
+    }
     putStat(AnalysisStat, analysis);
 
     scheduleTable_->setRowCount(0);

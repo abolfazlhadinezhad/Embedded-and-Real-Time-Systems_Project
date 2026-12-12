@@ -13,6 +13,7 @@
 #include <QRawFont>
 #include <QStringList>
 #include <QTableWidget>
+#include <QTabWidget>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTextLayout>
@@ -170,6 +171,7 @@ void testWorkflow(phase1::MainWindow& window)
     click(simulate);
     check(failed() && status.text().contains(QStringLiteral("3887563680"))
           && status.text().contains(QStringLiteral("1002855655"))
+          && status.text().contains(QStringLiteral("3917405.90 MiB"))
           && status.text().contains(QStringLiteral("۱۲۸ MiB"))
           && widget<QTableWidget>(window, "jobSummaryTable").rowCount() == 0,
           "Reject the default task set before allocation and display exact preflight totals");
@@ -248,6 +250,7 @@ void testPhase2Workflow(phase1::MainWindow& window)
     auto& generate = widget<QPushButton>(window, "generate");
     auto& simulate = widget<QPushButton>(window, "runEdf");
     auto& status = widget<QLabel>(window, "status");
+    auto& taskTable = widget<QTableWidget>(window, "taskTable");
     count.setText(QStringLiteral("10"));
     target.setText(QStringLiteral("0.60"));
     minimum.setText(QStringLiteral("20"));
@@ -289,6 +292,16 @@ void testPhase2Workflow(phase1::MainWindow& window)
         config.taskCount = 10; config.target = 0.60; config.minPeriod = 20; config.maxPeriod = 21;
         config.seed = 12345; config.maxAttempts = 10000;
         const auto generated = phase1::generateTasks(config);
+        check(generated.tasks.size() == 10 && generated.attempts == 1,
+              "The preserved demo set is generated once by Phase 1");
+        for (int row = 0; row < taskTable.rowCount(); ++row) {
+            const auto& task = generated.tasks[static_cast<std::size_t>(row)];
+            check(taskTable.item(row, 0)->text().toInt() == task.id
+                  && taskTable.item(row, 1)->text().toInt() == task.execution
+                  && taskTable.item(row, 2)->text().toInt() == task.period
+                  && task.deadline == task.period && task.offset == 0,
+                  "Preserved CSV tasks match the unmodified generated Phase 1 GUI table");
+        }
         phase1::CsvData saved{config, generated.tasks, generated.attempts};
         QString error;
         check(phase1::saveCsv(output, saved, error), "Preserve actual Phase 1 demo task set as CSV");
@@ -316,7 +329,7 @@ int main(int argc, char* argv[])
         check(QTest::qWaitForWindowExposed(&window), "The application window must be visible");
         testWorkflow(window);
         testPhase2Workflow(window);
-        std::cout << "Phase 1 Windows GUI tests passed\n";
+        std::cout << "Phase 1 and Phase 2 Windows GUI tests passed\n";
         return EXIT_SUCCESS;
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

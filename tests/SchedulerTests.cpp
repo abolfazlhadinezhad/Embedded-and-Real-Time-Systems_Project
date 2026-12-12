@@ -152,6 +152,9 @@ void testDeadlineMisses()
     }
     check(lateCompletion && misses == overload.deadlineMisses && misses > 0,
           "Overload keeps missed jobs and counts each miss once");
+    check(overload.utilizationTestApplicable && !overload.theoreticallySchedulable
+          && overload.theoreticalUtilization > 100.0,
+          "Applicable EDF analysis marks utilization above one unschedulable");
 }
 } // namespace
 

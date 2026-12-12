@@ -1,6 +1,6 @@
-# Periodic Task Generator
+# Periodic Task Scheduler
 
-A Windows desktop application for Phase 1 of the Embedded and Real-Time Systems project. It generates reproducible sets of independent periodic tasks for a single processor and calculates their utilization, hyperperiod, and job counts. The interface uses Persian RTL layout and the supplied IRANSansX fonts.
+A Windows desktop application for Phases 1 and 2 of the Embedded and Real-Time Systems project. It generates reproducible sets of independent periodic tasks, then simulates a task set with preemptive Earliest Deadline First (EDF) over one complete hyperperiod. The application shows execution and idle intervals, individual job results, processor utilization, deadline misses, and a Gantt chart. The Persian interface uses RTL layout and the supplied IRANSansX fonts.
 
 ## Set up the Windows toolchain
 
@@ -49,17 +49,37 @@ Each attempt samples periods with `std::mt19937` and starts execution times at o
 
 Results show total utilization, absolute difference from target, `H = LCM(Ti)`, total jobs, and generation attempts. The task table shows `Ui = Ci / Ti`. Select a row to see its job count `H / Ti`. The default seed produces 10 tasks in one attempt with utilization `0.603765`, a hyperperiod of `3887563680` ticks, and `1002855655` jobs. The application calculates the counts without constructing individual jobs. If a count exceeds the unsigned 64-bit range, Results marks the corresponding metric as overflow. A hyperperiod overflow also makes the job counts unavailable.
 
+## Phase 2 EDF simulation
+
+On the task tab, generate a set with Phase 1 or import its existing CSV. Open the
+simulation tab and select **Run EDF Simulation**. The simulator schedules jobs
+by absolute deadline and breaks ties by task ID and job index. For this Phase 1
+baseline, offsets are zero and relative deadlines equal periods, so utilization
+`U = sum(Ci / Ti)` is a necessary and sufficient EDF test on one preemptive
+processor. The results state the theoretical test and compare it with measured
+utilization and deadline misses.
+
+Jobs are released at `k * Ti` in the half-open simulation interval `[0,H)`; jobs
+released at `H` are excluded. The scheduler checks completions before deadlines,
+so completion exactly at a deadline counts as on time. It retains unfinished
+jobs and their remaining execution time at `H`. The result tabs contain a
+time-ordered execution table, a job summary, merged idle intervals, and a Gantt
+chart drawn from the recorded schedule segments.
+
 ## CSV format
 
-Phase 2 simulation preflight reuses the overflow-checked 64-bit LCM and exact
-job counts before allocating any jobs. Full simulation is limited to 20,000
-jobs and a conservative 128 MiB memory estimate (1 MiB base plus 4 KiB per job
-for jobs, event queues, segments, and GUI tables). This is a planning estimate,
-not a measurement of process memory; allocation failures must also be handled.
-The limit bounds event and table counts rather than ticks, so long periods
-with few jobs remain supported. Overflow or excess resources prevent simulation;
-the application never truncates a schedule or changes task parameters.
+### Simulation resource limits
 
+Simulation preflight reuses the overflow-checked 64-bit LCM and exact job counts
+before allocating jobs. Full simulation is limited to 20,000 jobs and a
+conservative 128 MiB estimate (1 MiB base plus 4 KiB per job for jobs, event
+queues, execution segments, and results tables). The estimate is checked for
+overflow. It is a planning estimate, not a measurement of process memory;
+allocation failures also produce an error instead of a partial schedule. The
+limits bound jobs and result rows rather than ticks, so long periods with few
+jobs remain supported. If a set exceeds the limit, the GUI reports its exact
+hyperperiod and job count before the simulation begins. It never truncates a
+schedule or changes task parameters.
 
 Save CSV exports the task set currently displayed and its original configuration. Load CSV restores the saved settings and recalculates the utilization and job counts. Invalid input or a failed import preserves the previous result.
 
